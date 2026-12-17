@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -515,6 +516,89 @@ func TestLookup_RendersResult(t *testing.T) {
 
 	t.Setenv("PEPPOL_API_KEY", "bad")
 	wantCode(t, runCLI(t, "", "lookup", "0208:0123"), 2)
+}
+
+// failedLookup is a lookup in which every part failed; the endpoint's failure
+// is only visible with --json.
+func failedLookup() map[string]any {
+	return map[string]any{
+		"status":          "error",
+		"executionTimeMs": 42,
+		"dnsInfo":         map[string]any{"status": "error", "error": "Participant not found in the SML", "errorCode": "dns_not_found"},
+		"serviceMetadata": map[string]any{
+			"status": "error", "error": "SMP failed", "errorCode": "brand_new_code",
+			"endpoints": []map[string]any{{"status": "error", "url": "https://ap.example", "error": "Timed out", "errorCode": "timeout"}},
+		},
+		"businessCard": map[string]any{"status": "error", "entities": []any{}, "error": "No card", "errorCode": nil},
+		"certificates": []map[string]any{
+			{"status": "error", "errorCode": "certificate_error"},
+			{"status": "success"},
+		},
+		"errors": []string{"Participant not found in the SML", "something else"},
+	}
+}
+
+func TestLookup_ShowsFailedParts(t *testing.T) {
+	api := newFakeAPI(t)
+	api.json("GET /api/lookup", http.StatusOK, failedLookup())
+	useEnvKey(t, goodKey)
+
+	res := runCLI(t, "", "lookup", "0208:0123")
+	wantOK(t, res)
+	want := `Status               ERROR
+DNS Registered       No
+DNS Error            Participant not found in the SML (dns_not_found)
+SMP Error            SMP failed (brand_new_code)
+Business Card Error  No card
+Certificate Error    certificate_error
+Execution Time       42ms
+
+something else
+`
+	if res.Out != want {
+		t.Errorf("output = \n%s\nwant\n%s", res.Out, want)
+	}
+
+	// Quiet mode hides the pairs, so every error stays.
+	res = runCLI(t, "", "lookup", "0208:0123", "--quiet")
+	wantOK(t, res)
+	if want := "Participant not found in the SML\nsomething else\n"; res.Out != want {
+		t.Errorf("quiet output = %q, want %q", res.Out, want)
+	}
+}
+
+func TestLookup_JSONKeepsErrorCodes(t *testing.T) {
+	api := newFakeAPI(t)
+	api.json("GET /api/lookup", http.StatusOK, failedLookup())
+	useEnvKey(t, goodKey)
+
+	res := runCLI(t, "", "lookup", "0208:0123", "--json")
+	wantOK(t, res)
+	decodeJSON(t, res.Out)
+	var got struct {
+		DNSInfo         struct{ ErrorCode string }
+		ServiceMetadata struct {
+			ErrorCode string
+			Endpoints []struct{ ErrorCode string }
+		}
+		BusinessCard map[string]any
+		Certificates []map[string]any
+	}
+	if err := json.Unmarshal([]byte(res.Out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.DNSInfo.ErrorCode != "dns_not_found" || got.ServiceMetadata.ErrorCode != "brand_new_code" {
+		t.Errorf("errorCode lost: %s", res.Out)
+	}
+	if e := got.ServiceMetadata.Endpoints; len(e) != 1 || e[0].ErrorCode != "timeout" {
+		t.Errorf("endpoint errorCode lost: %s", res.Out)
+	}
+	if _, ok := got.BusinessCard["errorCode"]; ok {
+		t.Errorf("null errorCode should be omitted: %s", res.Out)
+	}
+	if c := got.Certificates; len(c) != 2 || c[0]["errorCode"] != "certificate_error" || c[1]["errorCode"] != nil {
+		t.Errorf("certificate errorCodes wrong: %s", res.Out)
+	}
 }
 
 func TestLookupSearch_CountryAndRendering(t *testing.T) {
