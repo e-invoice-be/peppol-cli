@@ -44,6 +44,11 @@ type ValidationError struct {
 	Loc  []any  `json:"loc"`
 	Msg  string `json:"msg"`
 	Type string `json:"type"`
+
+	// Input (the rejected value) and Ctx are kept raw so that no value in them
+	// can break decoding. Input can echo user data: keep it out of messages.
+	Input json.RawMessage `json:"input,omitempty"`
+	Ctx   json.RawMessage `json:"ctx,omitempty"`
 }
 
 // StatsAggregationType represents the aggregation period for stats.
@@ -334,22 +339,42 @@ type QueryMetadata struct {
 	Version          string `json:"version"`
 }
 
+// LookupErrorCode is the stable reason one part of a Peppol ID lookup failed.
+// The API may add codes, so treat unknown values as opaque.
+type LookupErrorCode string
+
+const (
+	LookupErrorDNSNotFound        LookupErrorCode = "dns_not_found"
+	LookupErrorDNS                LookupErrorCode = "dns_error"
+	LookupErrorTimeout            LookupErrorCode = "timeout"
+	LookupErrorConnect            LookupErrorCode = "connect_error"
+	LookupErrorTLS                LookupErrorCode = "tls_error"
+	LookupErrorBlockedDestination LookupErrorCode = "blocked_destination"
+	LookupErrorHTTP               LookupErrorCode = "http_error"
+	LookupErrorParse              LookupErrorCode = "parse_error"
+	LookupErrorSMP                LookupErrorCode = "smp_error"
+	LookupErrorCertificate        LookupErrorCode = "certificate_error"
+	LookupErrorInternal           LookupErrorCode = "internal_error"
+)
+
 // DnsInfo contains information about the DNS lookup performed.
 type DnsInfo struct {
-	Status       string          `json:"status"`
-	SMPHostname  *string         `json:"smpHostname,omitempty"`
-	SMLHostname  string          `json:"smlHostname"`
-	DnsRecords   json.RawMessage `json:"dnsRecords,omitempty"`
-	Error        *string         `json:"error,omitempty"`
-	LookupMethod *string         `json:"lookupMethod,omitempty"`
+	Status       string           `json:"status"`
+	SMPHostname  *string          `json:"smpHostname,omitempty"`
+	SMLHostname  string           `json:"smlHostname"`
+	DnsRecords   json.RawMessage  `json:"dnsRecords,omitempty"`
+	Error        *string          `json:"error,omitempty"`
+	ErrorCode    *LookupErrorCode `json:"errorCode,omitempty"`
+	LookupMethod *string          `json:"lookupMethod,omitempty"`
 }
 
 // LookupServiceMetadata contains service metadata for a Peppol participant.
 type LookupServiceMetadata struct {
-	Status      string          `json:"status"`
-	QueryTimeMS float64         `json:"queryTimeMs"`
-	Endpoints   json.RawMessage `json:"endpoints,omitempty"`
-	Error       *string         `json:"error,omitempty"`
+	Status      string           `json:"status"`
+	QueryTimeMS float64          `json:"queryTimeMs"`
+	Endpoints   json.RawMessage  `json:"endpoints,omitempty"`
+	Error       *string          `json:"error,omitempty"`
+	ErrorCode   *LookupErrorCode `json:"errorCode,omitempty"`
 }
 
 // BusinessEntity represents a business entity in the Peppol network.
@@ -366,13 +391,15 @@ type LookupBusinessCard struct {
 	Entities    []BusinessEntity `json:"entities,omitempty"`
 	QueryTimeMS float64          `json:"queryTimeMs"`
 	Error       *string          `json:"error,omitempty"`
+	ErrorCode   *LookupErrorCode `json:"errorCode,omitempty"`
 }
 
 // LookupCertificate contains certificate information for a Peppol endpoint.
 type LookupCertificate struct {
-	Status  string         `json:"status"`
-	Details map[string]any `json:"details,omitempty"`
-	Error   *string        `json:"error,omitempty"`
+	Status    string           `json:"status"`
+	Details   map[string]any   `json:"details,omitempty"`
+	Error     *string          `json:"error,omitempty"`
+	ErrorCode *LookupErrorCode `json:"errorCode,omitempty"`
 }
 
 // PeppolIdLookupResponse represents the response from GET /api/lookup.

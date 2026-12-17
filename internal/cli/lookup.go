@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -71,6 +72,8 @@ func renderLookupResult(r *output.Renderer, result *client.PeppolIdLookupRespons
 			pairs = append(pairs, output.KVPair{Key: "SMP Hostname", Value: *result.DnsInfo.SMPHostname})
 		}
 	}
+	failures, shown := lookupFailures(result)
+	pairs = append(pairs, failures...)
 	pairs = append(pairs, output.KVPair{Key: "Execution Time", Value: fmt.Sprintf("%.0fms", result.ExecutionTimeMS)})
 
 	if err := r.KeyValue(pairs); err != nil {
@@ -101,17 +104,58 @@ func renderLookupResult(r *output.Renderer, result *client.PeppolIdLookupRespons
 		}
 	}
 
-	// Errors
-	if len(result.Errors) > 0 {
+	// Errors, minus those already shown above. Quiet mode hides the pairs but
+	// not the errors, so there it keeps them all.
+	errs := result.Errors
+	if !r.IsQuiet() {
+		errs = slices.DeleteFunc(slices.Clone(errs), func(e string) bool { return slices.Contains(shown, e) })
+	}
+	if len(errs) > 0 {
 		if err := r.Gap(); err != nil {
 			return err
 		}
-		for _, e := range result.Errors {
+		for _, e := range errs {
 			r.Error(e)
 		}
 	}
 
 	return nil
+}
+
+// lookupFailures returns one pair per failed part of the lookup, plus the bare
+// error messages those pairs contain.
+func lookupFailures(result *client.PeppolIdLookupResponse) (pairs []output.KVPair, messages []string) {
+	add := func(key string, msg *string, code *client.LookupErrorCode) {
+		var value string
+		if msg != nil && *msg != "" {
+			value = *msg
+			messages = append(messages, *msg)
+		}
+		if code != nil && *code != "" {
+			if value == "" {
+				value = string(*code)
+			} else {
+				value = fmt.Sprintf("%s (%s)", value, *code)
+			}
+		}
+		if value != "" {
+			pairs = append(pairs, output.KVPair{Key: key, Value: value})
+		}
+	}
+
+	if d := result.DnsInfo; d != nil {
+		add("DNS Error", d.Error, d.ErrorCode)
+	}
+	if m := result.ServiceMetadata; m != nil {
+		add("SMP Error", m.Error, m.ErrorCode)
+	}
+	if b := result.BusinessCard; b != nil {
+		add("Business Card Error", b.Error, b.ErrorCode)
+	}
+	for _, c := range result.Certificates {
+		add("Certificate Error", c.Error, c.ErrorCode)
+	}
+	return pairs, messages
 }
 
 func newLookupSearchCmd() *cobra.Command {

@@ -574,6 +574,61 @@ func TestLookupPeppolID_Success(t *testing.T) {
 	}
 }
 
+func TestLookupPeppolID_ErrorCodes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{
+			"status": "error",
+			"dnsInfo": {"status": "error", "smlHostname": "sml", "dnsRecords": [], "error": "Participant not found in the SML", "errorCode": "dns_not_found"},
+			"serviceMetadata": {"status": "error", "queryTimeMs": 1, "endpoints": [{"status": "error", "errorCode": "tls_error"}], "error": "boom", "errorCode": "brand_new_code"},
+			"businessCard": {"status": "success", "entities": [], "queryTimeMs": 1, "error": null, "errorCode": null},
+			"certificates": [{"status": "error", "error": "expired", "errorCode": "certificate_error"}, {"status": "success"}],
+			"executionTimeMs": 2
+		}`))
+	}))
+	defer srv.Close()
+
+	result, err := NewClient("test-key", WithBaseURL(srv.URL)).LookupPeppolID("0208:1")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := result.DnsInfo.ErrorCode; got == nil || *got != LookupErrorDNSNotFound {
+		t.Errorf("dnsInfo errorCode = %v", got)
+	}
+	if got := result.ServiceMetadata.ErrorCode; got == nil || *got != "brand_new_code" {
+		t.Errorf("serviceMetadata errorCode = %v, want the unknown code kept", got)
+	}
+	if !strings.Contains(string(result.ServiceMetadata.Endpoints), `"errorCode": "tls_error"`) {
+		t.Errorf("endpoints lost errorCode: %s", result.ServiceMetadata.Endpoints)
+	}
+	if got := result.BusinessCard.ErrorCode; got != nil {
+		t.Errorf("null businessCard errorCode = %q, want nil", *got)
+	}
+	if got := result.Certificates[0].ErrorCode; got == nil || *got != LookupErrorCertificate {
+		t.Errorf("certificate errorCode = %v", got)
+	}
+	if got := result.Certificates[1].ErrorCode; got != nil {
+		t.Errorf("absent certificate errorCode = %q, want nil", *got)
+	}
+}
+
+func TestLookupPeppolID_ValidationErrorOmitsInput(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		w.Write([]byte(`{"detail": [{"loc": ["query", "peppol_id"], "msg": "too short", "type": "string_too_short", "input": "user-data", "ctx": {"min_length": 3}}]}`))
+	}))
+	defer srv.Close()
+
+	_, err := NewClient("test-key", WithBaseURL(srv.URL)).LookupPeppolID("x")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("expected APIError, got %v", err)
+	}
+	if want := "query.peppol_id: too short"; apiErr.Detail != want {
+		t.Errorf("detail = %q, want %q", apiErr.Detail, want)
+	}
+}
+
 func TestLookupPeppolID_ValidationError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)

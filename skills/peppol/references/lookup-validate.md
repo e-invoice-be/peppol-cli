@@ -12,6 +12,12 @@ Performs DNS lookup, SMP query, and business card retrieval. Returns:
 - Business card entities (name, country, identifiers)
 - Supported document types
 
+A failed part (`dnsInfo`, `serviceMetadata`, each of its `endpoints`, `businessCard`, each of `certificates`) carries `error` (message) and `errorCode`. Branch on `errorCode`, not on the message. The command still exits `0`, so check `status` and these fields.
+
+Codes: `dns_not_found` (not registered in the SML), `dns_error`, `timeout`, `connect_error`, `tls_error`, `blocked_destination`, `http_error`, `parse_error`, `smp_error`, `certificate_error`, `internal_error`.
+
+Newer API versions can add codes; treat an unknown one as a generic failure. Text output shows failures as `DNS Error`, `SMP Error`, `Business Card Error` and `Certificate Error` lines, for example `Participant not found in the SML (dns_not_found)`. Endpoint failures appear only with `--json`.
+
 ## Search participants by name
 
 ```bash
