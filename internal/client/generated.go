@@ -359,22 +359,22 @@ const (
 
 // DnsInfo contains information about the DNS lookup performed.
 type DnsInfo struct {
-	Status       string          `json:"status"`
-	SMPHostname  *string         `json:"smpHostname,omitempty"`
-	SMLHostname  string          `json:"smlHostname"`
-	DnsRecords   json.RawMessage `json:"dnsRecords,omitempty"`
-	Error        *string         `json:"error,omitempty"`
-	ErrorCode *LookupErrorCode `json:"errorCode,omitempty"`
-	LookupMethod *string         `json:"lookupMethod,omitempty"`
+	Status       string           `json:"status"`
+	SMPHostname  *string          `json:"smpHostname,omitempty"`
+	SMLHostname  string           `json:"smlHostname"`
+	DnsRecords   json.RawMessage  `json:"dnsRecords,omitempty"`
+	Error        *string          `json:"error,omitempty"`
+	ErrorCode    *LookupErrorCode `json:"errorCode,omitempty"`
+	LookupMethod *string          `json:"lookupMethod,omitempty"`
 }
 
 // LookupServiceMetadata contains service metadata for a Peppol participant.
 type LookupServiceMetadata struct {
-	Status      string          `json:"status"`
-	QueryTimeMS float64         `json:"queryTimeMs"`
-	Endpoints   json.RawMessage `json:"endpoints,omitempty"`
-	Error       *string         `json:"error,omitempty"`
-	ErrorCode *LookupErrorCode `json:"errorCode,omitempty"`
+	Status      string           `json:"status"`
+	QueryTimeMS float64          `json:"queryTimeMs"`
+	Endpoints   json.RawMessage  `json:"endpoints,omitempty"`
+	Error       *string          `json:"error,omitempty"`
+	ErrorCode   *LookupErrorCode `json:"errorCode,omitempty"`
 }
 
 // BusinessEntity represents a business entity in the Peppol network.
@@ -391,14 +391,14 @@ type LookupBusinessCard struct {
 	Entities    []BusinessEntity `json:"entities,omitempty"`
 	QueryTimeMS float64          `json:"queryTimeMs"`
 	Error       *string          `json:"error,omitempty"`
-	ErrorCode *LookupErrorCode `json:"errorCode,omitempty"`
+	ErrorCode   *LookupErrorCode `json:"errorCode,omitempty"`
 }
 
 // LookupCertificate contains certificate information for a Peppol endpoint.
 type LookupCertificate struct {
-	Status  string         `json:"status"`
-	Details map[string]any `json:"details,omitempty"`
-	Error   *string        `json:"error,omitempty"`
+	Status    string           `json:"status"`
+	Details   map[string]any   `json:"details,omitempty"`
+	Error     *string          `json:"error,omitempty"`
 	ErrorCode *LookupErrorCode `json:"errorCode,omitempty"`
 }
 
